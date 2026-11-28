@@ -1,0 +1,34 @@
+{
+  "name": "vj-matrix-pro",
+  "version": "7.5.0",
+  "description": "VJ Matrix Pro mit integriertem Art-Net",
+  "author": "Fabian Stiegeler",
+  "license": "SEE LICENSE IN LICENSE",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "de.vjmatrix.pro",
+    "productName": "VJ Matrix Pro",
+    "files": [
+      "main.js",
+      "preload.js",
+      "artnet.js",
+      "index.html",
+      "exampleEffect.js",
+      "LICENSE"
+    ],
+    "copyright": "Copyright (c) 2026 Fabian Stiegeler",
+    "win": {
+      "target": "portable",
+      "icon": "image_57b6d0cc.ico",
+      "signAndEditExecutable": true
+    }
+  }
+}

@@ -1,0 +1,22 @@
+VJ MATRIX PRO v7.5 - SO WIRD DARAUS EINE EXE
+
+1. Diese ZIP entpacken: Rechtsklick -> "Alle extrahieren" (nicht aus der ZIP heraus starten!).
+   Egal wohin, zum Beispiel auf den Desktop. Der Ordner heisst "VJ-Matrix-v7.5".
+2. Node.js muss installiert sein (nodejs.org, LTS-Version).
+3. Doppelklick auf  EXE-BAUEN.bat
+   (Windows warnt evtl. "Der Computer wurde durch Windows geschuetzt":
+    "Weitere Informationen" -> "Trotzdem ausfuehren")
+4. Warten (beim ersten Mal einige Minuten). Am Ende oeffnet sich der Ordner "dist".
+   Dort liegt  VJ Matrix Pro 7.5.0.exe  - per Doppelklick starten.
+
+Erkennung der neuen Version: Links oben im Programm steht "PRO v7.5"
+und der Dateiname enthaelt 7.5.0. Alles andere (z. B. 6.0.0) ist eine alte EXE.
+
+Nur ausprobieren ohne EXE: Doppelklick auf  STARTEN-OHNE-BAUEN.bat
+Art-Net ist in der EXE schon eingebaut (keine Bridge noetig).
+
+Eigene Effekte: Im Programm Karte "6 - Eigene Effekte" -> "Ordner oeffnen". Neben der EXE entsteht der Ordner "effekte".
+Dort .js-Dateien ablegen (Format: siehe Hilfe im Programm). Beim Weitergeben der EXE den Ordner mitnehmen.
+
+Urheber und Lizenz: VJ Matrix Pro von Fabian Stiegeler. Die vollstaendigen Bedingungen stehen im Programm unter
+"Hilfe" -> "Ueber & Lizenz" und sind als LICENSE im Programmpaket enthalten.
