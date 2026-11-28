@@ -39,6 +39,12 @@
   .panel.right { border-right: none; border-left: 1px solid var(--border); }
   .card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 9px; }
   .card-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: var(--accent); font-weight: 700; margin-bottom: 7px; display: flex; justify-content: space-between; align-items: center; }
+  body.arrange-mode .panel .card-title { cursor: grab; user-select: none; }
+  body.arrange-mode .panel .card-title:active { cursor: grabbing; }
+  body.arrange-mode .panel .card { border-color: var(--accent); }
+  .arrange-controls { display: inline-flex; gap: 3px; margin-left: auto; }
+  .arrange-controls button { padding: 1px 5px; font-size: 10px; }
+  .panel .card.dragging { opacity: 0.45; }
   .control-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 6px; }
   .control-row label { color: var(--muted); font-size: 12px; white-space: nowrap; }
   .control-row input[type="range"] { flex: 1; }
@@ -118,6 +124,7 @@ body.learning #midiCard button:not([data-bindable]):hover{outline:none!important
     <label title="Alles schwarz schalten (Taste B)"><input type="checkbox" id="blackout"> ⬛ Blackout</label>
     <button id="btnAudio" onclick="toggleAudio()">🎤 Mikrofon</button>
     <button id="btnCam" onclick="toggleWebcam()">📷 Webcam</button>
+    <button id="btnArrange" onclick="toggleArrangeMode()" title="Seitenleisten-Karten neu anordnen">🛠 Bearbeiten</button>
       <button id="btnSources" onclick="toggleSources()" title="Fenster mit allen geladenen Videos und Bildern: Auge = ein/aus mit Übergang, Grafik einstellen">🎞 Quellen</button>
     <button onclick="togglePanels()" title="Seitenleisten ein-/ausblenden (Taste H)">◫ Seitenleisten</button>
       <button onclick="showHelp()" title="Kurzanleitung, Tasten und Tipps">❓ Hilfe</button>
@@ -207,6 +214,25 @@ body.learning #midiCard button:not([data-bindable]):hover{outline:none!important
           <option value="difference">Differenz</option>
         </select>
       </div>
+    </div>
+
+    <div class="card" id="effectListsCard">
+      <div class="card-title">Effektlisten &amp; Favoriten</div>
+      <div class="control-row">
+        <button id="fxFavoriteBtn" style="flex:1" onclick="toggleFavoriteEffect()">☆ Zu Lieblingseffekten</button>
+        <select id="fxListSelect" style="flex:1" onchange="selectEffectList(this.value)"></select>
+      </div>
+      <div class="control-row">
+        <input type="text" id="fxListName" placeholder="Name der Effektliste" style="flex:1">
+        <button onclick="createEffectList()">+ Liste</button>
+      </div>
+      <div class="control-row">
+        <button id="fxListAddBtn" style="flex:1" onclick="addCurrentEffectToList()">+ aktuellen Effekt</button>
+        <button id="fxListRenameBtn" style="flex:1" onclick="renameEffectList()">Umbenennen</button>
+        <button id="fxListDeleteBtn" class="danger" onclick="deleteEffectList()">Liste löschen</button>
+      </div>
+      <div id="fxListItems" class="scenes-grid"></div>
+      <div class="control-row"><span id="fxListMsg" style="color:var(--muted);font-size:11px;">Zufalls-Effekte nutzen die oben ausgewählte Liste. „Alle Effekte“ entspricht der bisherigen Auswahl.</span></div>
     </div>
 
     <div class="card">
@@ -334,6 +360,7 @@ body.learning #midiCard button:not([data-bindable]):hover{outline:none!important
       <div class="control-row"><label>Master-Tempo:</label><input type="range" id="masterSpeed" min="0.2" max="3" step="0.05" value="1" style="flex:1" title="Geschwindigkeit aller Effekte gleichzeitig" oninput="document.getElementById('masterSpeedVal').textContent = (+this.value).toFixed(2) + '×'"><span id="masterSpeedVal" style="width:42px;text-align:right">1.00×</span></div>
       <div class="control-row"><label>Überblendzeit:</label><input type="range" id="sceneFade" min="0" max="10" step="0.5" value="0" style="flex:1" title="Wie lange Szenen ineinander übergehen (0 = sofort)" oninput="document.getElementById('sceneFadeVal').textContent = this.value + ' s'"><span id="sceneFadeVal" style="width:34px;text-align:right">0 s</span></div>
       <div class="control-row"><label>Auto-Show:</label><select id="chaseEvery" style="flex:1" title="Wie oft die Auto-Show zur nächsten Szene wechselt"><option value="b4">alle 4 Beats</option><option value="b8">alle 8 Beats</option><option value="b16">alle 16 Beats</option><option value="s10">alle 10 Sekunden</option><option value="s30">alle 30 Sekunden</option><option value="s60">alle 60 Sekunden</option></select></div>
+      <div class="control-row"><label>Auto-Show-Inhalt:</label><select id="chaseMode" style="flex:1" onchange="updateChaseMode()"><option value="scenes">Szenen</option><option value="presets">Effekt-Presets</option></select></div>
       <div class="control-row"><label><input type="checkbox" id="chaseRandom"> Zufällige Reihenfolge</label></div>
       <div class="control-row"><input type="text" id="sceneName" placeholder="Szenenname" style="flex:1"></div>
       <div class="control-row">
@@ -341,6 +368,15 @@ body.learning #midiCard button:not([data-bindable]):hover{outline:none!important
         <button id="btnChase" style="flex:1" onclick="toggleChase()">▶ Auto-Show</button>
       </div>
       <div class="scenes-grid" id="scenesGrid"></div>
+      <div class="control-row"><span id="autoShowMsg" style="color:var(--muted);font-size:11px;"></span></div>
+    </div>
+
+    <div class="card" id="effectPresetsCard">
+      <div class="card-title">Effekt-Presets (getrennt von Szenen)</div>
+      <div class="control-row"><input type="text" id="effectPresetName" placeholder="Preset-Name" style="flex:1"><button onclick="saveEffectPreset()">+ Preset speichern</button></div>
+      <div class="control-row"><button style="flex:1" onclick="randomEffectPreset()">🎲 Zufälliges Preset laden</button></div>
+      <div class="scenes-grid" id="effectPresetsGrid"></div>
+      <div class="control-row"><span id="effectPresetMsg" style="color:var(--muted);font-size:11px;">Ein Preset speichert alle vier Kanäle, Crossfader und Spiegelung unabhängig von deinen Szenen.</span></div>
     </div>
 
     <div class="card">
@@ -481,7 +517,8 @@ let audioActive = false, analyser = null, freqData = null;
 let webcamActive = false;
 const videoEl = document.getElementById('webcamVideo');
 let bpm = 120, lastBeatTime = 0, tapTimes = [];
-let scenes = [], chaseActive = false, chaseIdx = 0, lastChaseStep = 0;
+let scenes = [], effectPresets = [], effectLists = [{ id: 'favorites', name: 'Lieblingseffekte', effects: [] }];
+let activeFxListId = 'all', chaseActive = false, chaseIdx = 0, sceneIdx = -1, effectPresetIdx = -1, lastChaseStep = 0;
 let serialPort = null, serialWriter = null, serialBusy = false;
 const phase = [0, 0, 0, 0], imgCache = [], lutCache = [];
 const hdCanvas = document.getElementById('hdCanvas'), hdCtx = hdCanvas.getContext('2d');
@@ -623,12 +660,13 @@ function selectChannel(idx) {
   const pal = document.getElementById('fxPalette'); if (pal) pal.value = ch.palette || 'default';
   syncControls();
   syncLevels();
+  updateFavoriteButton();
 }
 const MEDIA_TYPES = ['shapes', 'vcube', 'video', 'videotext'];
 function setMediaType(t) {
   const c = channels[activeCh], old = c.type, bg = document.getElementById('shapeBg');
   if (!MEDIA_TYPES.includes(old) && old !== 'off' && old !== 'webcam' && [...bg.options].some(o => o.value === old)) bg.value = old;
-  c.type = t; document.getElementById('fxType').value = t; syncControls();
+  c.type = t; document.getElementById('fxType').value = t; syncControls(); updateFavoriteButton();
 }
 function activateShapes() { if (!MEDIA_TYPES.includes(channels[activeCh].type)) setMediaType('shapes'); }
 function updateChParam(key, val) {
@@ -636,12 +674,128 @@ function updateChParam(key, val) {
   channels[activeCh][key] = val;
   if (key === 'alpha') syncLevels();
   if (key === 'type' || key === 'palette') syncControls();
+  if (key === 'type') updateFavoriteButton();
 }
 function syncControls() {
   const t = channels[activeCh].type, col = ['text', 'stars', 'rain', 'shapes', 'cube', 'vcube'].includes(t), none = ['fire', 'webcam', 'off', 'video'].includes(t);
   document.getElementById('fxColor1').disabled = !col;
   document.getElementById('fxHue').disabled = (col && t !== 'shapes' && t !== 'vcube') || none || (channels[activeCh].palette && channels[activeCh].palette !== 'default');
   document.getElementById('fxSpeed').disabled = none;
+}
+function setFxListMsg(text) { document.getElementById('fxListMsg').textContent = text; }
+function currentEffectList() { return effectLists.find(list => list.id === activeFxListId); }
+function updateFavoriteButton() {
+  const btn = document.getElementById('fxFavoriteBtn');
+  if (!btn) return;
+  const favorites = effectLists.find(list => list.id === 'favorites');
+  const pinned = favorites && favorites.effects.includes(document.getElementById('fxType').value);
+  btn.textContent = pinned ? '★ In Lieblingseffekten' : '☆ Zu Lieblingseffekten';
+  btn.title = pinned ? 'Diesen Effekt aus den Lieblingseffekten entfernen' : 'Diesen Effekt anpinnen';
+}
+function updateCustomListActions() {
+  const list = currentEffectList();
+  document.querySelectorAll('#fxCustomList [data-fx-add]').forEach(button => {
+    const included = !!list && list.effects.includes(button.dataset.fxAdd);
+    button.textContent = included ? '✓' : '📌';
+    button.disabled = !list || included || button.dataset.fxBroken === 'true';
+    button.title = button.dataset.fxBroken === 'true' ? 'Defekte Effekte können nicht zu einer Liste hinzugefügt werden.'
+      : !list ? 'Wähle zuerst eine Effektliste statt „Alle Effekte“.'
+        : included ? 'Bereits in „' + list.name + '“ enthalten.'
+          : 'Zu „' + list.name + '“ hinzufügen.';
+  });
+}
+function renderEffectLists() {
+  const select = document.getElementById('fxListSelect'), items = document.getElementById('fxListItems');
+  if (!select || !items) return;
+  if (!effectLists.some(list => list.id === 'favorites')) effectLists.unshift({ id: 'favorites', name: 'Lieblingseffekte', effects: [] });
+  select.innerHTML = '';
+  select.add(new Option('Alle Effekte', 'all'));
+  effectLists.forEach(list => select.add(new Option(list.name, list.id)));
+  if (activeFxListId !== 'all' && !effectLists.some(list => list.id === activeFxListId)) activeFxListId = 'all';
+  select.value = activeFxListId;
+  items.innerHTML = '';
+  const list = currentEffectList();
+  if (!list) {
+    const empty = document.createElement('span');
+    empty.style.cssText = 'color:var(--muted);font-size:11px';
+    empty.textContent = 'Wähle eine Liste, um ihre Effekte anzuzeigen und zu bearbeiten.';
+    items.appendChild(empty);
+  } else if (!list.effects.length) {
+    const empty = document.createElement('span');
+    empty.style.cssText = 'color:var(--muted);font-size:11px';
+    empty.textContent = 'Diese Liste ist noch leer.';
+    items.appendChild(empty);
+  } else {
+    list.effects.forEach((effectId, index) => {
+      const option = [...document.getElementById('fxType').options].find(o => o.value === effectId);
+      const item = document.createElement('div'); item.className = 'scene-item';
+      const btn = document.createElement('button'); btn.className = 'scene-btn';
+      btn.textContent = option ? option.textContent.replace(/^\d+\.\s*/, '') : effectId + ' (nicht geladen)';
+      btn.title = option ? 'Auf CH ' + (activeCh + 1) + ' anwenden' : 'Effekt ist aktuell nicht geladen';
+      btn.disabled = !option;
+      btn.onclick = () => { if (option) updateChParam('type', effectId); };
+      const del = document.createElement('button'); del.className = 'scene-del'; del.textContent = '×';
+      del.title = 'Aus dieser Liste entfernen'; del.onclick = () => removeEffectFromList(index);
+      item.append(btn, del); items.appendChild(item);
+    });
+  }
+  const isCustomList = !!list && list.id !== 'favorites';
+  document.getElementById('fxListAddBtn').disabled = !list;
+  document.getElementById('fxListRenameBtn').disabled = !isCustomList;
+  document.getElementById('fxListDeleteBtn').disabled = !isCustomList;
+  updateFavoriteButton();
+  updateCustomListActions();
+}
+function selectEffectList(id) {
+  activeFxListId = id;
+  renderEffectLists(); saveState();
+}
+function createEffectList() {
+  const input = document.getElementById('fxListName'), name = input.value.trim();
+  if (!name) { setFxListMsg('Bitte gib einen Namen für die neue Effektliste ein.'); return; }
+  if (effectLists.some(list => list.name.toLowerCase() === name.toLowerCase())) { setFxListMsg('Eine Effektliste mit diesem Namen gibt es bereits.'); return; }
+  const id = 'list-' + Date.now() + '-' + Math.floor(Math.random() * 1000000);
+  effectLists.push({ id, name, effects: [] }); activeFxListId = id; input.value = '';
+  renderEffectLists(); setFxListMsg('Effektliste „' + name + '“ wurde erstellt.'); saveState();
+}
+function renameEffectList() {
+  const list = currentEffectList(), input = document.getElementById('fxListName'), name = input.value.trim();
+  if (!list || list.id === 'favorites') { setFxListMsg('Wähle zum Umbenennen eine eigene Effektliste aus.'); return; }
+  if (!name) { setFxListMsg('Bitte gib den neuen Listennamen ein.'); return; }
+  if (effectLists.some(other => other !== list && other.name.toLowerCase() === name.toLowerCase())) { setFxListMsg('Eine Effektliste mit diesem Namen gibt es bereits.'); return; }
+  list.name = name; input.value = ''; renderEffectLists();
+  setFxListMsg('Effektliste wurde umbenannt.'); saveState();
+}
+function deleteEffectList() {
+  const list = currentEffectList();
+  if (!list || list.id === 'favorites') { setFxListMsg('Die Lieblingseffekte-Liste kann nicht gelöscht werden.'); return; }
+  if (!confirm('Effektliste „' + list.name + '“ löschen?')) return;
+  effectLists = effectLists.filter(other => other !== list); activeFxListId = 'all';
+  renderEffectLists(); setFxListMsg('Effektliste wurde gelöscht.'); saveState();
+}
+function addEffectToCurrentList(effectId) {
+  const list = currentEffectList();
+  if (!list) { setFxListMsg('Wähle zuerst eine Effektliste aus oder erstelle eine neue.'); return; }
+  if (list.effects.includes(effectId)) { setFxListMsg('Dieser Effekt ist bereits in der Liste.'); return; }
+  list.effects.push(effectId); renderEffectLists();
+  setFxListMsg('Effekt zur Liste „' + list.name + '“ hinzugefügt.'); saveState();
+}
+function addCurrentEffectToList() { addEffectToCurrentList(document.getElementById('fxType').value); }
+function removeEffectFromList(index) {
+  const list = currentEffectList();
+  if (!list || !list.effects[index]) return;
+  list.effects.splice(index, 1); renderEffectLists(); saveState();
+}
+function toggleFavoriteEffect() {
+  const favorites = effectLists.find(list => list.id === 'favorites');
+  if (!favorites) return;
+  const effectId = document.getElementById('fxType').value, index = favorites.effects.indexOf(effectId);
+  if (index >= 0) {
+    favorites.effects.splice(index, 1); setFxListMsg('Effekt aus den Lieblingseffekten entfernt.');
+  } else {
+    favorites.effects.push(effectId); setFxListMsg('Effekt in den Lieblingseffekten angepinnt.');
+  }
+  renderEffectLists(); saveState();
 }
 function saveScene() {
   const inp = document.getElementById('sceneName');
@@ -655,9 +809,7 @@ function saveScene() {
   renderScenesGrid(); saveState();
 }
 
-function loadScene(idx) {
-  const s = scenes[idx];
-  if (!s) return;
+function applySavedCombination(s) {
   const fade = +document.getElementById('sceneFade').value;
   if (fade > 0) {
     tweens.length = 0;
@@ -679,13 +831,23 @@ function loadScene(idx) {
     document.getElementById('mirrorMode').value = s.mirror;
   }
   selectChannel(activeCh);
+}
+
+function loadScene(idx) {
+  const s = scenes[idx];
+  if (!s) return;
+  sceneIdx = idx; chaseIdx = idx;
+  applySavedCombination(s);
   document.querySelectorAll('.scene-btn').forEach((b, i) => b.classList.toggle('playing', i === idx));
 }
 
 function deleteScene(idx, e) {
   e.stopPropagation();
   scenes.splice(idx, 1);
+  if (sceneIdx === idx) sceneIdx = -1;
+  else if (sceneIdx > idx) sceneIdx--;
   if (chaseIdx >= scenes.length) chaseIdx = 0;
+  stopChaseIfInsufficientItems();
   renderScenesGrid(); saveState();
 }
 
@@ -711,6 +873,58 @@ function renderScenesGrid() {
   });
 }
 
+function saveEffectPreset() {
+  const input = document.getElementById('effectPresetName');
+  const name = input.value.trim() || `Effekt-Preset ${effectPresets.length + 1}`;
+  effectPresets.push({
+    name,
+    channels: JSON.parse(JSON.stringify(channels)),
+    crossfader: +document.getElementById('crossfader').value,
+    mirror: document.getElementById('mirrorMode').value
+  });
+  input.value = ''; renderEffectPresets(); saveState();
+}
+function loadEffectPreset(index) {
+  const preset = effectPresets[index];
+  if (!preset) return;
+  applySavedCombination(preset); effectPresetIdx = index; chaseIdx = index;
+  renderEffectPresets(); saveState();
+}
+function deleteEffectPreset(index, event) {
+  event.stopPropagation();
+  effectPresets.splice(index, 1);
+  if (effectPresetIdx === index) effectPresetIdx = -1;
+  else if (effectPresetIdx > index) effectPresetIdx--;
+  if (chaseIdx >= effectPresets.length) chaseIdx = 0;
+  stopChaseIfInsufficientItems();
+  renderEffectPresets(); saveState();
+}
+function renderEffectPresets() {
+  const grid = document.getElementById('effectPresetsGrid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  effectPresets.forEach((preset, index) => {
+    const item = document.createElement('div'); item.className = 'scene-item';
+    const button = document.createElement('button'); button.className = 'scene-btn';
+    button.textContent = preset.name; button.title = 'Dieses Vier-Kanal-Preset laden';
+    button.dataset.bind = 'effectPreset' + index;
+    if (index === effectPresetIdx) button.classList.add('playing');
+    button.onclick = () => loadEffectPreset(index);
+    const del = document.createElement('button'); del.className = 'scene-del'; del.textContent = '×';
+    del.title = 'Preset löschen'; del.onclick = event => deleteEffectPreset(index, event);
+    item.append(button, del); grid.appendChild(item);
+  });
+}
+function randomEffectPreset() {
+  if (!effectPresets.length) {
+    document.getElementById('effectPresetMsg').textContent = 'Speichere zuerst mindestens ein Effekt-Preset.';
+    return;
+  }
+  let index = Math.floor(Math.random() * effectPresets.length);
+  if (effectPresets.length > 1 && index === effectPresetIdx) index = (index + 1 + Math.floor(Math.random() * (effectPresets.length - 1))) % effectPresets.length;
+  loadEffectPreset(index);
+}
+
 function tapBpm() {
   const now = performance.now();
   if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > 2000) tapTimes = [];
@@ -725,10 +939,34 @@ function tapBpm() {
 }
 
 function toggleChase() {
+  if (!chaseActive) {
+    const mode = document.getElementById('chaseMode').value;
+    const count = mode === 'presets' ? effectPresets.length : scenes.length;
+    if (count < 2) {
+      document.getElementById('autoShowMsg').textContent = 'Für die Auto-Show brauchst du mindestens zwei ' + (mode === 'presets' ? 'Effekt-Presets.' : 'Szenen.');
+      return;
+    }
+    document.getElementById('autoShowMsg').textContent = '';
+  }
   chaseActive = !chaseActive;
   const b = document.getElementById('btnChase');
   b.classList.toggle('active', chaseActive);
   b.textContent = chaseActive ? '⏸ Stop' : '▶ Auto-Show';
+}
+function stopChaseIfInsufficientItems() {
+  const mode = document.getElementById('chaseMode').value;
+  const count = mode === 'presets' ? effectPresets.length : scenes.length;
+  if (chaseActive && count < 2) toggleChase();
+}
+function updateChaseMode() {
+  const mode = document.getElementById('chaseMode').value;
+  const count = mode === 'presets' ? effectPresets.length : scenes.length;
+  const activeIndex = mode === 'presets' ? effectPresetIdx : sceneIdx;
+  chaseIdx = activeIndex >= 0 ? activeIndex : 0;
+  if (chaseActive && count < 2) toggleChase();
+  document.getElementById('autoShowMsg').textContent = mode === 'presets'
+    ? 'Die Auto-Show wählt zwischen deinen Effekt-Presets.'
+    : 'Die Auto-Show wechselt zwischen deinen Szenen.';
 }
 
 // === DRAWING ===
@@ -1384,10 +1622,13 @@ function loop(now) {
     beatPulse = Math.max(beatPulse, Math.min(1, Math.max(0, bass - bassAvg * 1.1) * 3));
   }
 
-  if (chaseActive && scenes.length > 1 && now - lastChaseStep > chaseMs()) {
+  const chaseMode = document.getElementById('chaseMode').value;
+  const chaseItems = chaseMode === 'presets' ? effectPresets : scenes;
+  if (chaseActive && chaseItems.length > 1 && now - lastChaseStep > chaseMs()) {
     lastChaseStep = now;
-    chaseIdx = document.getElementById('chaseRandom').checked ? (chaseIdx + 1 + Math.floor(Math.random() * (scenes.length - 1))) % scenes.length : (chaseIdx + 1) % scenes.length;
-    loadScene(chaseIdx);
+    chaseIdx = document.getElementById('chaseRandom').checked ? (chaseIdx + 1 + Math.floor(Math.random() * (chaseItems.length - 1))) % chaseItems.length : (chaseIdx + 1) % chaseItems.length;
+    if (chaseMode === 'presets') loadEffectPreset(chaseIdx);
+    else loadScene(chaseIdx);
   }
   if (document.getElementById('autoCrossfade').checked) {
     document.getElementById('crossfader').value = (Math.sin(now * 0.001 * (bpm / 120)) + 1) * 0.5;
@@ -1482,7 +1723,7 @@ function loop(now) {
 }
 
 
-const SAVE_IDS = ['matW', 'matH', 'ledStart', 'ledDir', 'ledPattern', 'ledColorOrder', 'serialBaud', 'ledBrightnessLimit', 'ledGamma', 'fpsLimit', 'mirrorMode', 'shapeKind', 'shapeCount', 'shapeSize', 'shapeGrav', 'shapeUseCam', 'shapeOutline', 'shapeRot', 'shapeBg', 'shapeSpeed', 'shapeVidSpeed', 'shapeQuality', 'artUrl', 'artIp', 'artUni', 'artPpu', 'modShapes', 'modHd', 'modPaint', 'modBeat', 'modBindings', 'modSerial', 'modArt', 'chromaOn', 'chromaColor', 'chromaTol', 'chromaSoft', 'vidFilter', 'vidFilterAmt', 'timerShow', 'timerMode', 'timerMin', 'timerSec', 'timerPos', 'timerSize', 'timerColor', 'timerBg', 'timerEnd', 'sceneFade', 'chaseEvery', 'chaseRandom', 'ledMaxAmps', 'masterSpeed', 'modSafe', 'fxGlow', 'fxTrail', 'fxSat', 'fxCon', 'playlistEvery'];
+const SAVE_IDS = ['matW', 'matH', 'ledStart', 'ledDir', 'ledPattern', 'ledColorOrder', 'serialBaud', 'ledBrightnessLimit', 'ledGamma', 'fpsLimit', 'mirrorMode', 'shapeKind', 'shapeCount', 'shapeSize', 'shapeGrav', 'shapeUseCam', 'shapeOutline', 'shapeRot', 'shapeBg', 'shapeSpeed', 'shapeVidSpeed', 'shapeQuality', 'artUrl', 'artIp', 'artUni', 'artPpu', 'modShapes', 'modHd', 'modPaint', 'modBeat', 'modBindings', 'modSerial', 'modArt', 'chromaOn', 'chromaColor', 'chromaTol', 'chromaSoft', 'vidFilter', 'vidFilterAmt', 'timerShow', 'timerMode', 'timerMin', 'timerSec', 'timerPos', 'timerSize', 'timerColor', 'timerBg', 'timerEnd', 'sceneFade', 'chaseEvery', 'chaseRandom', 'chaseMode', 'ledMaxAmps', 'masterSpeed', 'modSafe', 'fxGlow', 'fxTrail', 'fxSat', 'fxCon', 'playlistEvery'];
 function modOn(k) { const el = document.getElementById('mod' + k); return !el || el.checked; }
 function setChEnabled(i, v) { channels[i].enabled = v; saveState(); }
 function syncMods() {
@@ -1491,7 +1732,7 @@ function syncMods() {
   if (a && b) b.checked = a.checked;
 }
 function collectState() {
-  const o = { app: 'vj-matrix', version: '7.5', scenes, bpm, activeCh, channels: channels.map(c => Object.assign({}, c)), ids: {}, bindings, collapsed: {} };
+  const o = { app: 'vj-matrix', version: '7.5', scenes, effectPresets, effectLists, activeFxListId, panelOrder: getPanelOrder(), bpm, activeCh, channels: channels.map(c => Object.assign({}, c)), ids: {}, bindings, collapsed: {} };
   SAVE_IDS.forEach(id => { const el = document.getElementById(id); if (el) o.ids[id] = el.type === 'checkbox' ? el.checked : el.value; });
   try { o.collapsed = JSON.parse(localStorage.getItem('vjCollapsed') || '{}'); } catch (e) {}
   return o;
@@ -1501,6 +1742,27 @@ function saveState() { if (noSave) return; try { localStorage.setItem('vjMatrixV
 function applyState(o, refresh) {
   if (Array.isArray(o.channels)) o.channels.forEach((c, i) => { if (channels[i] && c) Object.assign(channels[i], c); });
   if (Array.isArray(o.scenes)) scenes = o.scenes;
+  if (o.panelOrder && typeof o.panelOrder === 'object') {
+    savedPanelOrder = {
+      left: Array.isArray(o.panelOrder.left) ? o.panelOrder.left.filter(key => typeof key === 'string') : [],
+      right: Array.isArray(o.panelOrder.right) ? o.panelOrder.right.filter(key => typeof key === 'string') : []
+    };
+  }
+  if (Array.isArray(o.effectPresets)) effectPresets = o.effectPresets.filter(p =>
+    p && typeof p.name === 'string' && Array.isArray(p.channels) && p.channels.length === 4 &&
+    p.channels.every(channel => channel && typeof channel === 'object') &&
+    Number.isFinite(p.crossfader) && typeof p.mirror === 'string');
+  if (Array.isArray(o.effectLists)) {
+    const seen = new Set();
+    effectLists = [];
+    o.effectLists.forEach(list => {
+      if (!list || typeof list.id !== 'string' || typeof list.name !== 'string' || !Array.isArray(list.effects) || seen.has(list.id)) return;
+      seen.add(list.id);
+      effectLists.push({ id: list.id, name: list.name, effects: list.effects.filter(effect => typeof effect === 'string') });
+    });
+  }
+  if (!effectLists.some(list => list.id === 'favorites')) effectLists.unshift({ id: 'favorites', name: 'Lieblingseffekte', effects: [] });
+  if (typeof o.activeFxListId === 'string') activeFxListId = o.activeFxListId;
   if (o.bpm) bpm = o.bpm;
   document.getElementById('bpmVal').textContent = bpm;
   for (const id in (o.ids || {})) {
@@ -1513,12 +1775,12 @@ function applyState(o, refresh) {
     if (Array.isArray(o.bindings)) { bindings = o.bindings; saveBindings(); }
     if (o.collapsed) try { localStorage.setItem('vjCollapsed', JSON.stringify(o.collapsed)); } catch (e) {}
   }
-  renderScenesGrid(); syncMods();
+  renderScenesGrid(); renderEffectLists(); renderEffectPresets(); syncMods();
   const ms = document.getElementById('masterSpeed'); document.getElementById('masterSpeedVal').textContent = (+ms.value).toFixed(2) + '×';
   document.getElementById('sceneFadeVal').textContent = document.getElementById('sceneFade').value + ' s';
   if (refresh) {
     resizeMatrix(); selectChannel(Math.min(3, Math.max(0, o.activeCh || 0)));
-    renderBindings(); drawWiringPreview();
+    renderBindings(); drawWiringPreview(); applyPanelOrder(savedPanelOrder);
     document.querySelectorAll('.card').forEach(c => { const t = c.querySelector('.card-title').firstChild.textContent.trim(); if (o.collapsed && t in o.collapsed) c.classList.toggle('collapsed', !!o.collapsed[t]); });
   }
 }
@@ -1546,7 +1808,7 @@ function importSettings(file) {
   r.readAsText(file);
 }
 function resetAll() {
-  if (!confirm('Alle gespeicherten Einstellungen, Szenen und Belegungen löschen und neu starten?')) return;
+  if (!confirm('Alle gespeicherten Einstellungen, Effektlisten, Presets, Szenen und Belegungen löschen und neu starten?')) return;
   noSave = true;
   try { localStorage.clear(); } catch (e) {}
   location.reload();
@@ -1804,13 +2066,97 @@ const TIPS = {
   btnMidi: 'MIDI-Pult verbinden (Chrome/Edge)', btnLearn: 'Belegen: Element anklicken, dann Regler/Pad bewegen oder Taste drücken', btnSerial: 'LED-Controller per USB verbinden',
   btnArt: 'Art-Net-Ausgabe an/aus', btnAudio: 'Mikrofon für Beat-Erkennung und Spektrum', btnCam: 'Webcam einschalten', btnAddScreen: 'Neues Ausgabefenster für Beamer oder zweiten Monitor öffnen'
 };
+let savedPanelOrder = null, arrangeMode = false, draggedPanelCard = null;
+function panelCardKey(card) { return card.querySelector('.card-title').firstChild.textContent.trim(); }
+function getPanelOrder() {
+  const order = { left: [], right: [] };
+  document.querySelectorAll('.panel').forEach(panel => {
+    const key = panel.classList.contains('right') ? 'right' : 'left';
+    order[key] = [...panel.children].filter(child => child.classList.contains('card')).map(panelCardKey);
+  });
+  return order;
+}
+function applyPanelOrder(order) {
+  if (!order || typeof order !== 'object') return;
+  document.querySelectorAll('.panel').forEach(panel => {
+    const key = panel.classList.contains('right') ? 'right' : 'left';
+    const cards = [...panel.children].filter(child => child.classList.contains('card'));
+    const byKey = new Map(cards.map(card => [panelCardKey(card), card]));
+    const ordered = [], used = new Set();
+    (Array.isArray(order[key]) ? order[key] : []).forEach(name => {
+      const card = byKey.get(name);
+      if (card && !used.has(card)) { ordered.push(card); used.add(card); }
+    });
+    cards.forEach(card => { if (!used.has(card)) ordered.push(card); });
+    const slots = cards.map(() => document.createComment('panel-card-slot'));
+    cards.forEach((card, index) => panel.replaceChild(slots[index], card));
+    ordered.forEach((card, index) => panel.replaceChild(card, slots[index]));
+  });
+}
+function savePanelOrder() {
+  savedPanelOrder = getPanelOrder();
+  saveState();
+}
+function movePanelCard(card, direction) {
+  const panel = card.parentElement;
+  const cards = [...panel.children].filter(child => child.classList.contains('card'));
+  const index = cards.indexOf(card), other = cards[index + direction];
+  if (!other) return;
+  panel.insertBefore(card, direction < 0 ? other : other.nextSibling);
+  savePanelOrder();
+}
+function toggleArrangeMode() {
+  arrangeMode = !arrangeMode;
+  document.body.classList.toggle('arrange-mode', arrangeMode);
+  const button = document.getElementById('btnArrange');
+  button.classList.toggle('active', arrangeMode);
+  button.textContent = arrangeMode ? '✓ Fertig' : '🛠 Bearbeiten';
+  button.title = arrangeMode ? 'Anordnung speichern und Bearbeiten beenden' : 'Seitenleisten-Karten neu anordnen';
+  document.querySelectorAll('.panel .card-title').forEach(title => {
+    title.draggable = arrangeMode;
+    let controls = title.querySelector('.arrange-controls');
+    if (arrangeMode && !controls) {
+      controls = document.createElement('span'); controls.className = 'arrange-controls';
+      [['↑', -1, 'Eine Karte nach oben'], ['↓', 1, 'Eine Karte nach unten']].forEach(([label, direction, tooltip]) => {
+        const move = document.createElement('button'); move.type = 'button'; move.textContent = label; move.title = tooltip;
+        move.onclick = event => { event.stopPropagation(); movePanelCard(title.closest('.card'), direction); };
+        controls.appendChild(move);
+      });
+      title.appendChild(controls);
+    } else if (!arrangeMode && controls) controls.remove();
+  });
+  if (!arrangeMode) savePanelOrder();
+}
+function setupPanelArrangement() {
+  document.querySelectorAll('.panel').forEach(panel => {
+    panel.addEventListener('dragstart', event => {
+      const title = event.target.closest('.card-title'), card = title && title.closest('.card');
+      if (!arrangeMode || !card || card.parentElement !== panel || event.target.closest('.arrange-controls')) return;
+      draggedPanelCard = card; card.classList.add('dragging');
+      if (event.dataTransfer) { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', panelCardKey(card)); }
+    });
+    panel.addEventListener('dragover', event => {
+      if (!arrangeMode || !draggedPanelCard || draggedPanelCard.parentElement !== panel) return;
+      const target = event.target.closest('.card');
+      if (!target || target === draggedPanelCard || target.parentElement !== panel) return;
+      event.preventDefault();
+      const rect = target.querySelector('.card-title').getBoundingClientRect();
+      panel.insertBefore(draggedPanelCard, event.clientY < rect.top + rect.height / 2 ? target : target.nextSibling);
+    });
+    panel.addEventListener('dragend', () => {
+      if (!draggedPanelCard) return;
+      draggedPanelCard.classList.remove('dragging'); draggedPanelCard = null;
+      savePanelOrder();
+    });
+  });
+}
 function organizeUI() {
   const hueRow = document.getElementById('fxHue').closest('.control-row');
   if (hueRow && !document.getElementById('fxPalette')) {
     const r1 = document.createElement('div'); r1.className = 'control-row';
     r1.innerHTML = '<label>Farbpalette:</label><select id="fxPalette" style="flex:1" title="Farbstil des Effekts (überschreibt den Farbton)" onchange="updateChParam(\'palette\', this.value)"><option value="default">Regenbogen (Standard)</option><option value="neon">Neon</option><option value="fire">Feuer</option><option value="ice">Eis</option><option value="forest">Wald</option><option value="sunset">Sonnenuntergang</option><option value="candy">Bonbon</option><option value="bw">Schwarz-Weiß</option></select>';
     const r2 = document.createElement('div'); r2.className = 'control-row';
-    r2.innerHTML = '<button style="flex:1" onclick="randomChannel(activeCh)" title="Zufälliger Effekt mit zufälligen Farben für diesen Kanal">🎲 Zufall (Kanal)</button><button style="flex:1" onclick="randomAll()" title="Alle vier Kanäle zufällig belegen">🎲 Alle Kanäle</button>';
+    r2.innerHTML = '<button style="flex:1" onclick="randomChannel(activeCh)" title="Zufälliger Effekt mit zufälligen Farben aus der ausgewählten Effektliste">🎲 Zufall (Kanal)</button><button style="flex:1" onclick="randomAll()" title="Alle vier Kanäle zufällig aus der ausgewählten Effektliste belegen">🎲 Alle Kanäle</button>';
     hueRow.after(r1); r1.after(r2);
   }
   document.querySelectorAll('.ch-tab').forEach((t, i) => { if (thumbs[i]) return; const c = document.createElement('canvas'); c.width = 48; c.height = 24; c.className = 'thumb'; t.appendChild(c); thumbs[i] = c; });
@@ -1845,6 +2191,8 @@ function organizeUI() {
       try { localStorage.setItem('vjCollapsed', JSON.stringify(st)); } catch (er) {}
     });
   });
+  applyPanelOrder(savedPanelOrder);
+  setupPanelArrangement();
 }
 
 // === MEDIEN: Greenscreen, Filter, Video-Würfel, Video-Kanal ===
@@ -2545,6 +2893,7 @@ const CONTROL_HELP = [
  ['#blackout', 'Blackout', 'Schaltet das gesamte Bild schwarz (auch die LEDs). Timer und Zeichnung sind dabei ausgeblendet.', 'Haken setzen oder Taste B drücken. Zum Beenden Haken entfernen oder B nochmal.'],
  ['#btnAudio', 'Mikrofon', 'Schaltet das Mikrofon ein. Es steuert Beat-Pulse (Bass) und den Effekt „Audio Spektrum“.', 'Klicken und den Zugriff im Browser erlauben. Nochmal klicken zum Ausschalten.'],
  ['#btnCam', 'Webcam', 'Schaltet die Webcam ein. Sie ist die Quelle für den Effekt „Live Webcam“ und (mit „Webcam als Quelle“) für Formen, Würfel und mehr.', 'Klicken und die Kamera erlauben. Nochmal klicken zum Ausschalten.'],
+ ['#btnArrange', 'Bearbeiten: Seitenleisten anordnen', 'Erlaubt dir, die Funktionskarten links und rechts nach deinen Vorlieben zu sortieren.', 'Klicken. Karten an der Überschrift ziehen oder mit ↑ und ↓ verschieben. Danach „✓ Fertig“ klicken. Die Reihenfolge wird gespeichert und mit den Einstellungen exportiert.'],
  ['#btnSources', 'Quellen', 'Öffnet das Quellen-Fenster (wie in OBS): Liste aller geladenen Videos und Bilder mit Auge zum Ein- und Ausblenden, Übergängen und Grafik-Einstellungen. Das Fenster lässt sich verschieben.', 'Klicken. Zum Schließen ✕ im Fenster oder nochmal „Quellen“ klicken. Details im Abschnitt „Quellen-Fenster“.'],
  ['onclick:togglePanels()', 'Seitenleisten', 'Blendet die linke und rechte Bedienleiste aus, sodass die Vorschau größer wird.', 'Klicken oder Taste H drücken.'],
  ['onclick:showHelp()', 'Hilfe', 'Öffnet diese Anleitung.', 'Klicken. Mit Esc oder „Schließen“ wieder zu.'],
@@ -2561,13 +2910,22 @@ const CONTROL_HELP = [
  ['#fxAlpha', 'Helligkeit (des Kanals)', 'Wie stark der Kanal im Gesamtbild zu sehen ist. 0 = unsichtbar, 1 = voll.', 'Regler ziehen. Praktisch zum Ein- und Ausblenden eines Kanals.'],
  ['#fxBlend', 'Mischmodus', 'Wie der Kanal mit den Kanälen darunter gemischt wird.', '„Additiv (LED-Summe)“: Helligkeiten addieren sich (Standard, ideal für LEDs). „Normal“: einfach darüberlegen. „Multiply“: abdunkeln wie eine Maske. „Screen“: aufhellen. „Differenz“: Kontrast-Effekte. Auf dem untersten Kanal ergeben Multiply und Differenz Schwarz.']
 ]],
+['Effektlisten & Favoriten', [
+ ['#fxFavoriteBtn', 'Effekt anpinnen', 'Fügt den aktuell gewählten Effekt zu „Lieblingseffekte“ hinzu oder entfernt ihn daraus.', 'Stern-Knopf neben der Listenauswahl klicken.'],
+ ['#fxListSelect', 'Effektliste auswählen', 'Wählt die Liste, die bearbeitet wird und aus der die Zufallsknöpfe Effekte nehmen.', '„Alle Effekte“ nutzt die gesamte Auswahl; eigene Listen und „Lieblingseffekte“ begrenzen die Zufallsauswahl.'],
+ ['#fxListName', 'Name der Effektliste', 'Name für eine neue oder umzubenennende Liste.', 'Namen eintippen und „+ Liste“ oder „Umbenennen“ klicken.'],
+ ['#fxListAddBtn', 'Aktuellen Effekt hinzufügen', 'Fügt den Effekt des gewählten Kanals der ausgewählten Liste hinzu.', 'Eine Liste wählen, dann klicken. Eigene Effekte kannst du auch mit 📌 direkt in „Eigene Effekte“ hinzufügen.'],
+ ['#fxListRenameBtn', 'Effektliste umbenennen', 'Benennt die ausgewählte eigene Liste um.', 'Liste wählen, neuen Namen eintippen und klicken.'],
+ ['#fxListDeleteBtn', 'Effektliste löschen', 'Löscht die ausgewählte eigene Liste, nicht die darin enthaltenen Effekte.', 'Liste wählen und klicken. „Lieblingseffekte“ kann nicht gelöscht werden.'],
+ ['', 'Einzelnen Effekt aus einer Liste entfernen', 'Entfernt nur diesen Effekt aus der ausgewählten Liste.', 'Das × rechts neben dem Effektknopf klicken. Das Löschen einer eigenen Effektdatei geschieht separat in „Eigene Effekte“ über dessen ×.']
+]],
 ['2 · Effekt-Einstellungen', [
  ['#fxSpeed', 'Tempo', 'Wie schnell der Effekt läuft. Der Regler ist grau, wenn der Effekt kein Tempo kennt (z. B. Feuer).', 'Regler ziehen. Für alle Kanäle gemeinsam gibt es das „Master-Tempo“ in „Takt & Szenen“.'],
  ['#fxScale', 'Größe / Zoom', 'Größe bzw. Zoom des Effekts.', 'Regler ziehen: größer = gröbere, weitere Muster.'],
  ['#fxHue', 'Farbton', 'Verschiebt alle Farben des Effekts im Regenbogen.', 'Regler ziehen. Der Regler ist grau, wenn eine Farbpalette gewählt ist oder der Effekt eine feste Farbe nutzt.'],
  ['#fxPalette', 'Farbpalette', 'Farbstil für den Effekt: Regenbogen (Standard), Neon, Feuer, Eis, Wald, Sonnenuntergang, Bonbon, Schwarz-Weiß.', 'Auswahl öffnen und eine Palette wählen. „Regenbogen (Standard)“ nutzt wieder den Farbton-Regler.'],
- ['onclick:randomChannel(activeCh)', 'Zufall (Kanal)', 'Würfelt für den gewählten Kanal einen zufälligen Effekt mit zufälligen Farben.', 'Klicken, so oft du willst. Effekte, die Videos oder Mikrofon brauchen, werden dabei übersprungen.'],
- ['onclick:randomAll()', 'Alle Kanäle (zufällig)', 'Würfelt alle vier Kanäle auf einmal.', 'Klicken.'],
+ ['onclick:randomChannel(activeCh)', 'Zufall (Kanal)', 'Würfelt für den gewählten Kanal einen zufälligen Effekt mit zufälligen Farben aus der gewählten Effektliste.', 'Effekte, die Videos oder Mikrofon brauchen, werden übersprungen. „Alle Effekte“ nutzt den bisherigen Gesamtbestand.'],
+ ['onclick:randomAll()', 'Alle Kanäle (zufällig)', 'Würfelt alle vier Kanäle aus der gewählten Effektliste.', 'In der Karte „Effektlisten & Favoriten“ erst die gewünschte Liste auswählen.'],
  ['#fxColor1', 'Farbe', 'Feste Farbe für Laufschrift, Sternenfeld, Matrix-Regen, Drahtgitter-Würfel und den Rand der Video-Formen.', 'Farbfeld klicken und eine Farbe wählen. Bei anderen Effekten ist es grau.'],
  ['#fxBeatReact', 'Beat-Pulse', 'Der Effekt pulsiert im Takt (z. B. Größe, Blitze, Funken).', 'Haken setzen. Der Takt kommt vom BPM-Wert (Karte „Takt & Szenen“, „Tap“) oder vom Mikrofon.'],
  ['#fxText', 'Lauftext', 'Text für Laufschrift, Hüpfenden Text, Video-Schrift und die Emoji-Show.', 'In das Feld klicken und tippen. Für die Emoji-Show Emojis eintragen. Gilt für den gewählten Kanal.']
@@ -2826,10 +3184,12 @@ function helpSections() {
     <li><b>Mirror:</b> X spiegelt die linke Hälfte nach rechts, Y die obere nach unten, „Kaleido XY“ beides. Bei aktivem Mirror ist die HD-Videoebene ausgeblendet.</li>
     <li><b>Beat-Pulse</b> (Haken in den Effekt-Einstellungen): Der Effekt pulsiert im Takt. Der Takt kommt vom <b>BPM-Wert</b> (Karte „Takt & Szenen“; „Tap“ mehrmals im Takt klicken setzt ihn) oder vom <b>Mikrofon</b> (Basserkennung).</li>
     <li><b>Auto-Crossfade</b> (Karte „Takt & Szenen“) bewegt den Crossfader von selbst hin und her.</li></ul>` },
-  { id: 'effects', t: 'Alle Effekte', h: `<p>Die Effekt-Liste ist nach Kategorien sortiert und durchnummeriert. Bei fast allen Effekten wirken <b>Tempo</b>, <b>Größe / Zoom</b> und <b>Farbpalette</b> bzw. <b>Farbton</b>. Wenn ein Regler grau ist, wird er von diesem Effekt nicht benutzt.</p>` + fx },
+  { id: 'effects', t: 'Alle Effekte', h: `<p>Die Effekt-Liste ist nach Kategorien sortiert und durchnummeriert. Bei fast allen Effekten wirken <b>Tempo</b>, <b>Größe / Zoom</b> und <b>Farbpalette</b> bzw. <b>Farbton</b>. Wenn ein Regler grau ist, wird er von diesem Effekt nicht benutzt.</p>
+    <p>In <b>„Effektlisten &amp; Favoriten“</b> kannst du den aktuellen Effekt mit ☆ anpinnen, eigene benannte Listen anlegen und Effekte hinzufügen oder entfernen. Das × neben einem Effekt entfernt nur diesen Eintrag aus der ausgewählten Liste. Wähle eine Liste aus, damit die Zufallsknöpfe nur Effekte daraus verwenden. Eigene Effekte kannst du mit 📌 direkt in der Karte „Eigene Effekte“ zur gewählten Liste hinzufügen. „Alle Effekte“ behält die bisherige Zufallsauswahl.</p>` + fx },
+  { id: 'arrange', t: 'Seitenleisten anordnen', h: `<p>Mit <b>„🛠 Bearbeiten“</b> oben neben „Webcam“ kannst du die Funktionskarten in den Seitenleisten sortieren. Ziehe eine Kartenüberschrift oder nutze die ↑- und ↓-Knöpfe. Mit <b>„✓ Fertig“</b> beendest du den Modus. Die Reihenfolge wird automatisch gespeichert und auch in exportierten Einstellungen gesichert.</p>` },
   { id: 'colors', t: 'Farben & Paletten', h: `<ul><li><b>Farbton</b> verschiebt die Farben des Effekts im Regenbogen. <b>Farbe</b> (Farbfeld) gilt nur für Effekte mit fester Farbe: Laufschrift, Sternenfeld, Matrix-Regen, Drahtgitter-Würfel, Video-Formen-Rand.</li>
     <li><b>Farbpalette:</b> Regenbogen (Standard), Neon, Feuer, Eis, Wald, Sonnenuntergang, Bonbon, Schwarz-Weiß. Eine Palette überschreibt den Farbton (der Regler wird grau).</li>
-    <li><b>🎲 Zufall (Kanal)</b> und <b>🎲 Alle Kanäle</b> wählen zufällige Effekte, Farben und Paletten (ohne Effekte, die Videos oder Mikrofon brauchen).</li></ul>` },
+    <li><b>🎲 Zufall (Kanal)</b> und <b>🎲 Alle Kanäle</b> wählen zufällige Effekte, Farben und Paletten (ohne Effekte, die Videos oder Mikrofon brauchen). Die Effekte kommen aus der gewählten Effektliste; „Alle Effekte“ nutzt alle verfügbaren Zufallseffekte.</li></ul>` },
   { id: 'media', t: 'Videos, Bilder & Webcam', h: `<ul><li>Karte <b>„3 · Video-Formen“</b> → <b>„📁 Videos / Bilder laden“</b>. Du kannst mehrere Dateien auf einmal wählen. Mit ✕ entfernst du alle wieder.</li>
     <li>Unterstützt: <b>MP4 mit H.264</b> und <b>WebM</b> (beides läuft zuverlässig), außerdem PNG, JPG, GIF und WebP. Bei GIFs hängt es vom Browser ab, ob sie animiert laufen.</li>
     <li><b>Nicht</b> unterstützt sind meist <b>H.265/HEVC</b> (iPhone, manche Kameras und Bildschirmrekorder), MKV und manche MOV. Die Statuszeile unter dem Lade-Knopf sagt dir pro Datei „✔ 1280×720“ oder „⚠ Browser kann dieses Video nicht anzeigen (H.265/HEVC)“.</li>
@@ -2861,7 +3221,8 @@ function helpSections() {
     <li>Position (Mitte, Oben, Unten), Größe, Farbe und „Dunkler Hintergrund“ sind einstellbar. Bei „Blackout“ ist der Timer ausgeblendet.</li></ul>` },
   { id: 'scenes', t: 'Szenen, Überblendung & Auto-Show', h: `<ul><li><b>Szene speichern:</b> Namen eintragen (oder leer lassen), „+ Szene speichern“. Gespeichert werden alle vier Kanäle (Effekte und Regler), Crossfader und Spiegelung. Ein Klick auf den Szenen-Knopf lädt sie, das × daneben löscht sie.</li>
     <li><b>Überblendzeit:</b> 0 lädt sofort. Mit 1 bis 10 Sekunden gehen Helligkeit, Tempo, Größe, Farbton und Crossfader sanft über. Wechselt der Effekt eines Kanals, blendet er neu ein.</li>
-    <li><b>Auto-Show</b> (Knopf „▶ Auto-Show“): wechselt von selbst durch die gespeicherten Szenen. „alle 4/8/16 Beats“ richtet sich nach dem BPM-Wert, „alle 10/30/60 Sekunden“ nach der Uhr. „Zufällige Reihenfolge“ mischt die Reihenfolge. Es werden mindestens zwei Szenen gebraucht.</li>
+    <li><b>Auto-Show</b> (Knopf „▶ Auto-Show“): wechselt von selbst durch die gespeicherten Szenen oder Effekt-Presets. Wähle den Inhalt über „Auto-Show-Inhalt“. „alle 4/8/16 Beats“ richtet sich nach dem BPM-Wert, „alle 10/30/60 Sekunden“ nach der Uhr. „Zufällige Reihenfolge“ wählt zufällig, ohne direkt zu wiederholen. Es werden mindestens zwei Einträge des gewählten Inhalts gebraucht.</li>
+    <li><b>Effekt-Presets</b> sind getrennt von Szenen. „+ Preset speichern“ sichert die vier Kanäle, Crossfader und Spiegelung. Die Knöpfe laden ein Preset oder löschen es mit ×; „🎲 Zufälliges Preset laden“ wählt eines zufällig aus. In der Auto-Show kannst du dann zwischen diesen Presets wechseln lassen.</li>
     <li><b>Master-Tempo</b> (Karte „Takt & Szenen“) macht alle Effekte gleichzeitig schneller oder langsamer (0,2× bis 3×).</li>
     <li>Szenen merkt sich das Programm im Browser. Zum Sichern oder Mitnehmen: „Einstellungen exportieren“.</li></ul>` },
   { id: 'draw', t: 'Zeichnen', h: `<ul><li>Karte „Zeichnen (Pixel-Overlay)“: Haken <b>„Zeichnen aktiv“</b>, Farbe wählen, dann in der Vorschau mit der <b>linken Maustaste malen</b>. Die <b>rechte Maustaste radiert</b>. „Leeren“ löscht alles.</li>
@@ -3039,7 +3400,7 @@ function helpSections() {
 function helpCoverage() {
   const known = new Set(CONTROL_HELP.flatMap(g => g[1].map(x => x[0])).filter(x => x[0] === '#').map(x => x.slice(1)));
   const skip = new Set(['shapeFile', 'importFile', 'fxFileInput', 'fxFolderInput', 'helpSearch']);
-  return [...document.querySelectorAll('.card input[id],.card select[id],.card button[id],.panel input[id],.panel select[id],.panel button[id],#matW,#matH,#blackout,#fpsLimit,#masterDimmer,#crossfader,#mirrorMode,#btnAddScreen,#btnAudio,#btnCam')].map(e => e.id).filter(id => id && !known.has(id) && !skip.has(id) && !document.getElementById(id).closest('#helpModal'));
+  return [...document.querySelectorAll('.card input[id],.card select[id],.card button[id],.panel input[id],.panel select[id],.panel button[id],#matW,#matH,#blackout,#fpsLimit,#masterDimmer,#crossfader,#mirrorMode,#btnAddScreen,#btnAudio,#btnCam,#btnArrange')].map(e => e.id).filter(id => id && !known.has(id) && !skip.has(id) && !document.getElementById(id).closest('#helpModal'));
 }
 function showHelp() {
   let m = document.getElementById('helpModal');
@@ -3100,12 +3461,31 @@ function organizeEffects() {
   const rest = opts.filter(o => !used.has(o.value));
   if (rest.length) { const og = document.createElement('optgroup'); og.label = 'Weitere'; rest.forEach(o => { o.text = (n++) + '. ' + o.text.replace(/^\d+\.\s*/, ''); og.appendChild(o); }); sel.appendChild(og); }
 }
-function randomChannel(i) {
-  const vals = [...document.getElementById('fxType').options].map(o => o.value).filter(v => !['off', 'webcam', 'video', 'videotext', 'shapes', 'vcube', 'spectrum'].includes(v)), pk = Object.keys(PALETTES), c = channels[i];
+function randomChannel(i, deferSave) {
+  const excluded = ['off', 'webcam', 'video', 'videotext', 'shapes', 'vcube', 'spectrum'];
+  const available = [...document.getElementById('fxType').options].map(option => option.value).filter(value => !excluded.includes(value));
+  const list = currentEffectList();
+  const vals = (list ? list.effects : available).filter((value, index, values) => available.includes(value) && !values.slice(0, index).includes(value));
+  if (!vals.length) {
+    setFxListMsg(list ? 'In der ausgewählten Liste sind keine aktuell verfügbaren zufälligen Effekte.' : 'Es sind keine zufälligen Effekte verfügbar.');
+    return false;
+  }
+  const pk = Object.keys(PALETTES), c = channels[i];
   c.type = vals[(Math.random() * vals.length) | 0]; c.hue = Math.floor(Math.random() * 360); c.palette = Math.random() < 0.6 ? pk[(Math.random() * pk.length) | 0] : 'default'; c.alpha = 1;
   if (i === activeCh) selectChannel(i); syncLevels();
+  if (!deferSave) saveState();
+  return true;
 }
-function randomAll() { for (let i = 0; i < 4; i++) randomChannel(i); }
+function randomAll() {
+  const list = currentEffectList();
+  const available = [...document.getElementById('fxType').options].map(option => option.value).filter(value => !['off', 'webcam', 'video', 'videotext', 'shapes', 'vcube', 'spectrum'].includes(value));
+  if (list && !list.effects.some(value => available.includes(value))) {
+    setFxListMsg('In der ausgewählten Liste sind keine aktuell verfügbaren zufälligen Effekte.');
+    return;
+  }
+  for (let i = 0; i < 4; i++) randomChannel(i, true);
+  selectChannel(activeCh); saveState();
+}
 function resetPost() { [['fxGlow', 0], ['fxTrail', 0], ['fxSat', 100], ['fxCon', 100]].forEach(([id, v]) => { document.getElementById(id).value = v; }); }
 function autoKey(btn) {
   const src = (document.getElementById('shapeUseCam').checked && webcamActive) ? videoEl : videoClips[0], old = btn.textContent;
@@ -3304,7 +3684,7 @@ function registerCustom(file, code, source) {
   if (!og) { og = document.createElement('optgroup'); og.label = 'Eigene Effekte'; sel.appendChild(og); }
   const addOpt = (parent) => { let o = [...parent.querySelectorAll('option')].find(x => x.value === key); if (!o) { o = document.createElement('option'); o.value = key; parent.appendChild(o); } o.text = '★ ' + obj.name; };
   addOpt(og); const bg = document.getElementById('shapeBg'); if (bg) addOpt(bg);
-  renderCustomList(); return true;
+  renderCustomList(); renderEffectLists(); return true;
 }
 function unregisterCustom(key) {
   const E = customFx[key]; if (!E) return;
@@ -3312,7 +3692,7 @@ function unregisterCustom(key) {
   document.querySelectorAll('#fxType option, #shapeBg option').forEach(o => { if (o.value === key) o.remove(); });
   const og = [...document.querySelectorAll('#fxType optgroup')].find(g => g.label === 'Eigene Effekte'); if (og && !og.children.length) og.remove();
   channels.forEach((c, i) => { if (c.type === key) { c.type = 'plasma'; if (i === activeCh) selectChannel(i); } });
-  renderCustomList();
+  renderCustomList(); renderEffectLists();
 }
 function storedFx() { try { return JSON.parse(localStorage.getItem('vjCustomFx') || '[]') || []; } catch (e) { return []; } }
 function saveStoredFx() { try { localStorage.setItem('vjCustomFx', JSON.stringify(Object.values(customFx).filter(e => e.source !== 'folder').map(e => ({ file: e.file, code: e.code })))); } catch (e) {} }
@@ -3326,11 +3706,14 @@ function renderCustomList() {
     const row = document.createElement('div'); row.className = 'control-row';
     const a = document.createElement('button'); a.style.cssText = 'flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; a.textContent = (E.broken ? '⚠ ' : '★ ') + E.name; a.title = E.broken ? 'Wegen Fehlern abgeschaltet: ' + E.lastError : (E.desc || E.file) + ' – Klick: auf den gewählten Kanal anwenden';
     a.onclick = () => { if (!E.broken) { updateChParam('type', E.key); document.getElementById('fxType').value = E.key; } };
+    const add = document.createElement('button'); add.dataset.fxAdd = E.key; add.dataset.fxBroken = String(!!E.broken);
+    add.onclick = () => addEffectToCurrentList(E.key);
     const x = document.createElement('button'); x.textContent = '✕'; x.title = 'Entfernen: ' + E.file; x.onclick = async () => { if (NATIVE_FX && E.source === 'folder') { await window.vjNative.deleteEffect(E.file); await fxReload(); } else { unregisterCustom(E.key); saveStoredFx(); } };
-    row.append(a, x); box.appendChild(row);
+    row.append(a, add, x); box.appendChild(row);
     if (E.broken) { const m = document.createElement('div'); m.style.cssText = 'color:#ff6b6b;font-size:11px;margin:0 0 6px'; m.textContent = 'Abgeschaltet nach Fehlern: ' + E.lastError + ' (Datei korrigieren und neu laden)'; box.appendChild(m); }
   });
   Object.entries(customErr).forEach(([f, m]) => { const d = document.createElement('div'); d.style.cssText = 'color:#ff6b6b;font-size:11px;margin:2px 0 6px'; d.textContent = '⚠ ' + f + ': ' + m; box.appendChild(d); });
+  updateCustomListActions();
 }
 async function fxReload() {
   if (NATIVE_FX) {
@@ -3445,6 +3828,7 @@ if (window.artnetNative) {
   document.getElementById('artHint').textContent = 'Integriert: keine Bridge nötig. Ziel-IP deines Controllers eintragen und auf Verbinden klicken.';
 }
 loadState();
+renderEffectLists(); renderEffectPresets();
 resizeMatrix();
 selectChannel(0);
 loadBindings(); addDefaultBindings(false); renderBindings(); syncLevels(); syncMods(); organizeUI();
